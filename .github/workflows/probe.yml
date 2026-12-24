@@ -1,0 +1,15 @@
+name: probe
+on: [push, workflow_dispatch]
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Runner specs
+        run: |
+          df -h /
+          free -h
+          nproc
+          cat /etc/os-release | head -3
+          git --version
+          python3 --version
+          java -version 2>&1 | head -2
