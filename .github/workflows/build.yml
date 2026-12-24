@@ -1,0 +1,127 @@
+name: build-lineageos-18.1-nx591j
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'device/**'
+      - 'scripts/**'
+      - '.github/workflows/build.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: nx591j-build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 350
+    env:
+      WORK: ${{ github.workspace }}/work
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup \
+            /opt/hostedtoolcache/CodeQL /opt/hostedtoolcache/go /opt/hostedtoolcache/PyPy \
+            /opt/hostedtoolcache/Ruby /opt/hostedtoolcache/Java_* /usr/lib/jvm \
+            /usr/local/share/powershell /usr/share/swift /usr/lib/mono /usr/share/miniconda \
+            /opt/conda /opt/microsoft /usr/share/az_* /opt/az /usr/share/chromium* \
+            /usr/local/share/chromium /usr/share/kotlin /opt/kotlinc /usr/share/man \
+            /usr/share/doc /var/lib/apt/lists/* /usr/share/fonts 2>/dev/null || true
+          sudo apt-get clean
+          df -h /
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+            bc bison build-essential ccache curl flex g++-multilib gcc-multilib git git-lfs \
+            gnupg gperf imagemagick lib32readline-dev lib32z1-dev libelf-dev liblz4-tool \
+            libncurses5 libsdl1.2-dev libssl-dev libxml2 libxml2-utils lzop pngcrush rsync \
+            schedtool squashfs-tools xsltproc zip unzip zlib1g-dev python3 python-is-python3 \
+            libtinfo5 lib32ncurses-dev
+          df -h /
+
+      - name: Checkout build recipes
+        uses: actions/checkout@v4
+        with:
+          path: build
+
+      - name: Install repo tool
+        run: |
+          mkdir -p ~/bin
+          curl -sSfL https://storage.googleapis.com/git-repo-downloads/repo -o ~/bin/repo
+          chmod +x ~/bin/repo
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+          git config --global user.name "github-actions"
+          git config --global user.email "actions@github.com"
+          git config --global color.ui false
+
+      - name: Sync LineageOS 18.1 (shallow)
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/los"
+          cd "$GITHUB_WORKSPACE/los"
+          repo init -u https://github.com/LineageOS/android.git -b lineage-18.1 --depth=1 --no-clone-bundle
+          mkdir -p .repo/local_manifests
+          cp "$GITHUB_WORKSPACE/build/scripts/nx591j.xml" .repo/local_manifests/nx591j.xml
+          repo sync -c -j4 --force-sync --no-clone-bundle --no-tags --optimized-fetch --prune
+          echo "=== disk after sync ==="
+          df -h /
+          du -sh .repo 2>/dev/null || true
+
+      - name: Fetch device, kernel and vendor sources
+        run: |
+          set -e
+          SRC=$GITHUB_WORKSPACE/los
+          mkdir -p "$SRC/device/nubia" "$SRC/kernel/nubia" "$SRC/vendor/nubia" "$WORK"
+          cp -a "$GITHUB_WORKSPACE/build/device/nubia/nx591j" "$SRC/device/nubia/"
+          git clone --depth 1 https://github.com/WangPangZi-cn/android_device_nubia_msm8976-common "$SRC/device/nubia/msm8976-common"
+          git clone --depth 1 -b nubia_msm8976_q-dev https://github.com/nubia-development/android_kernel_nubia_msm8976 "$SRC/kernel/nubia/msm8976"
+          git clone --depth 1 https://github.com/WangPangZi-cn/android_vendor_nubia_msm8976-common "$SRC/vendor/nubia/msm8976-common"
+          git clone --depth 1 -b cm-14.1 https://github.com/denis-spitsin/android_vendor_nubia_nx591j "$WORK/vendor-nx591j-old"
+          git clone --depth 1 -b cm-14.1 https://github.com/denis-spitsin/android_vendor_nubia_msm8976-common "$WORK/vendor-common-old"
+          rm -rf "$SRC/device/nubia/msm8976-common/.git" "$SRC/kernel/nubia/msm8976/.git" \
+                 "$SRC/vendor/nubia/msm8976-common/.git" "$WORK/vendor-nx591j-old/.git" \
+                 "$WORK/vendor-common-old/.git"
+          df -h /
+
+      - name: Prepare nx591j tree and vendor blobs
+        run: |
+          python3 "$GITHUB_WORKSPACE/build/scripts/prepare.py" "$GITHUB_WORKSPACE/los" "$WORK"
+          rm -rf "$WORK"
+          # .repo is no longer needed and takes a lot of disk space
+          rm -rf "$GITHUB_WORKSPACE/los/.repo"
+          df -h /
+
+      - name: Build LineageOS 18.1
+        run: |
+          cd "$GITHUB_WORKSPACE/los"
+          export LC_ALL=C
+          export WITH_DEXPREOPT=false
+          source build/envsetup.sh
+          breakfast nx591j userdebug
+          mka bacon -j4
+          echo "=== disk after build ==="
+          df -h /
+
+      - name: Collect artifacts
+        if: always()
+        run: |
+          OUT=$GITHUB_WORKSPACE/los/out/target/product/nx591j
+          mkdir -p "$GITHUB_WORKSPACE/artifacts"
+          if [ -d "$OUT" ]; then
+            ls -la "$OUT" | head -40
+            cp "$OUT"/lineage-18.1-*.zip "$GITHUB_WORKSPACE/artifacts/" 2>/dev/null || true
+            cp "$OUT"/boot.img "$GITHUB_WORKSPACE/artifacts/" 2>/dev/null || true
+            cp "$OUT"/recovery.img "$GITHUB_WORKSPACE/artifacts/" 2>/dev/null || true
+            sha256sum "$GITHUB_WORKSPACE/artifacts/"* > "$GITHUB_WORKSPACE/artifacts/sha256sums.txt" 2>/dev/null || true
+          fi
+
+      - name: Upload artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lineage-18.1-nx591j
+          path: artifacts/
+          if-no-files-found: warning
+          retention-days: 30

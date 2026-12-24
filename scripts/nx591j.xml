@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Local manifest for Nubia Z17 Lite (nx591j) on LineageOS 18.1.
+
+  The default LineageOS 18.1 manifest checks out the generic branches of the
+  QCOM hardware HALs, which do not contain the msm8952/msm8976 HALs. This device
+  needs the msm8952 CAF branches and the legacy QCOM sepolicy (the Android 11
+  device tree includes device/qcom/sepolicy-legacy/sepolicy.mk, which is not in
+  the default manifest).
+-->
+<manifest>
+  <remove-project name="LineageOS/android_hardware_qcom_audio" />
+  <project path="hardware/qcom/audio"
+           name="LineageOS/android_hardware_qcom_audio"
+           revision="lineage-18.1-caf-msm8952" />
+
+  <remove-project name="LineageOS/android_hardware_qcom_display" />
+  <project path="hardware/qcom/display"
+           name="LineageOS/android_hardware_qcom_display"
+           revision="lineage-18.1-caf-msm8952" />
+
+  <remove-project name="LineageOS/android_hardware_qcom_media" />
+  <project path="hardware/qcom/media"
+           name="LineageOS/android_hardware_qcom_media"
+           revision="lineage-18.1-caf-msm8952" />
+
+  <project path="device/qcom/sepolicy-legacy"
+           name="LineageOS/android_device_qcom_sepolicy-legacy"
+           revision="lineage-16.0" />
+</manifest>
