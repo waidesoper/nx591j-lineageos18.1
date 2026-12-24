@@ -123,5 +123,5 @@ jobs:
         with:
           name: lineage-18.1-nx591j
           path: artifacts/
-          if-no-files-found: warning
+          if-no-files-found: warn
           retention-days: 30

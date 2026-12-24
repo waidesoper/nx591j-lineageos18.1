@@ -24,7 +24,4 @@
            name="LineageOS/android_hardware_qcom_media"
            revision="lineage-18.1-caf-msm8952" />
 
-  <project path="device/qcom/sepolicy-legacy"
-           name="LineageOS/android_device_qcom_sepolicy-legacy"
-           revision="lineage-16.0" />
 </manifest>
