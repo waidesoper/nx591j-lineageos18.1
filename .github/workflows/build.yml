@@ -34,11 +34,10 @@ jobs:
       - name: Install build dependencies
         run: |
           date -u
-          # Use the package lists that ship with the runner image (no apt-get update).
           # Lock timeout avoids hanging on the boot-time unattended-upgrades lock.
-          timeout 480 sudo DEBIAN_FRONTEND=noninteractive apt-get \
-            -o DPkg::Lock::Timeout=120 -o Acquire::Retries=1 \
-            -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 \
+          APT="sudo env DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=120 -o Acquire::Retries=1 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20"
+          timeout 120 $APT update -qq
+          timeout 480 $APT \
             install -y --no-install-recommends \
             bc bison build-essential ccache curl flex g++-multilib gcc-multilib git git-lfs \
             gnupg gperf imagemagick lib32readline-dev lib32z1-dev libelf-dev liblz4-tool \
