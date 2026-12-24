@@ -2,10 +2,16 @@ name: probe
 on: [push, workflow_dispatch]
 jobs:
   probe:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-22.04, ubuntu-24.04, ubuntu-latest]
+    runs-on: ${{ matrix.runner }}
+    continue-on-error: true
     steps:
       - name: Runner specs
         run: |
+          echo "RUNNER=${{ matrix.runner }}"
           df -h /
           free -h
           nproc
@@ -13,3 +19,4 @@ jobs:
           git --version
           python3 --version
           java -version 2>&1 | head -2
+          apt-cache policy libncurses5 libtinfo5 openjdk-11-jdk-headless 2>&1 | head -20
