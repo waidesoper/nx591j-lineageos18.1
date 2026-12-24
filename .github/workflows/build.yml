@@ -27,19 +27,25 @@ jobs:
             /usr/local/share/powershell /usr/share/swift /usr/lib/mono /usr/share/miniconda \
             /opt/conda /opt/microsoft /usr/share/az_* /opt/az /usr/share/chromium* \
             /usr/local/share/chromium /usr/share/kotlin /opt/kotlinc /usr/share/man \
-            /usr/share/doc /var/lib/apt/lists/* /usr/share/fonts 2>/dev/null || true
+            /usr/share/doc /usr/share/fonts 2>/dev/null || true
           sudo apt-get clean
           df -h /
 
       - name: Install build dependencies
         run: |
-          sudo apt-get update -qq
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+          date -u
+          # Use the package lists that ship with the runner image (no apt-get update).
+          # Lock timeout avoids hanging on the boot-time unattended-upgrades lock.
+          timeout 480 sudo DEBIAN_FRONTEND=noninteractive apt-get \
+            -o DPkg::Lock::Timeout=120 -o Acquire::Retries=1 \
+            -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 \
+            install -y --no-install-recommends \
             bc bison build-essential ccache curl flex g++-multilib gcc-multilib git git-lfs \
             gnupg gperf imagemagick lib32readline-dev lib32z1-dev libelf-dev liblz4-tool \
             libncurses5 libsdl1.2-dev libssl-dev libxml2 libxml2-utils lzop pngcrush rsync \
             schedtool squashfs-tools xsltproc zip unzip zlib1g-dev python3 python-is-python3 \
             libtinfo5 lib32ncurses-dev
+          date -u
           df -h /
 
       - name: Checkout build recipes
