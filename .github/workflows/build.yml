@@ -107,7 +107,8 @@ jobs:
           done
           rm -rf prebuilts/clang/host/darwin-x86
           # Not used by a phone platform build.
-          rm -rf prebuilts/gradle-plugin prebuilts/android-emulator prebuilts/remoteexecution-client cts
+          # Keep cts: Soong needs its root Android.bp (cts_defaults).
+          rm -rf prebuilts/gradle-plugin prebuilts/android-emulator prebuilts/remoteexecution-client
           echo "=== disk after trims ==="
           df -h /
           du -sh prebuilts/clang 2>/dev/null || true
