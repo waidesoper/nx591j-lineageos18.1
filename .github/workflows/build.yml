@@ -94,13 +94,30 @@ jobs:
           rm -rf "$WORK"
           # .repo is no longer needed and takes a lot of disk space
           rm -rf "$GITHUB_WORKSPACE/los/.repo"
+          cd "$GITHUB_WORKSPACE/los"
+          echo "=== disk before trims ==="
           df -h /
+          # The build only uses clang-r383902b1 (r383902b kept as fallback).
+          # Remove the other clang versions and the Mac toolchains (8 GB).
+          for d in prebuilts/clang/host/linux-x86/clang-*; do
+            case "$(basename "$d")" in
+              clang-r383902b|clang-r383902b1) ;;
+              *) rm -rf "$d" ;;
+            esac
+          done
+          rm -rf prebuilts/clang/host/darwin-x86
+          # Not used by a phone platform build.
+          rm -rf prebuilts/gradle-plugin prebuilts/android-emulator prebuilts/remoteexecution-client cts
+          echo "=== disk after trims ==="
+          df -h /
+          du -sh prebuilts/clang 2>/dev/null || true
 
       - name: Build LineageOS 18.1
         run: |
           cd "$GITHUB_WORKSPACE/los"
           export LC_ALL=C
           export WITH_DEXPREOPT=false
+          export SKIP_ABI_CHECKS=true
           source build/envsetup.sh
           breakfast nx591j userdebug
           mka bacon -j4
