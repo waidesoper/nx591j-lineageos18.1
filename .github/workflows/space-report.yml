@@ -1,0 +1,51 @@
+name: space-report
+on:
+  workflow_dispatch:
+
+jobs:
+  report:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - name: Install repo tool
+        run: |
+          mkdir -p ~/bin
+          curl -sSfL https://storage.googleapis.com/git-repo-downloads/repo -o ~/bin/repo
+          chmod +x ~/bin/repo
+          git config --global user.name "github-actions"
+          git config --global user.email "actions@github.com"
+          git config --global color.ui false
+
+      - name: Sync LineageOS 18.1 (shallow)
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/los"
+          cd "$GITHUB_WORKSPACE/los"
+          ~/bin/repo init -u https://github.com/LineageOS/android.git -b lineage-18.1 --depth=1 --no-clone-bundle
+          ~/bin/repo sync -c -j4 --force-sync --no-clone-bundle --no-tags --optimized-fetch --prune
+          df -h /
+
+      - name: Report disk usage
+        run: |
+          cd "$GITHUB_WORKSPACE/los"
+          echo "=== df ==="
+          df -h /
+          echo "=== top-level ==="
+          du -h --max-depth=1 . 2>/dev/null | sort -rh | head -30
+          echo "=== prebuilts ==="
+          du -h --max-depth=2 prebuilts 2>/dev/null | sort -rh | head -30
+          echo "=== prebuilts/clang ==="
+          du -h --max-depth=3 prebuilts/clang 2>/dev/null | sort -rh | head -15
+          echo "=== top 40 subdirs (depth 2) ==="
+          du -h --max-depth=2 . 2>/dev/null | sort -rh | head -40
+          echo "=== test dirs total (MB) ==="
+          find . -path ./.repo -prune -o \( -name tests -o -name test -o -name testing \) -type d -print0 2>/dev/null \
+            | xargs -0 -r du -smc 2>/dev/null | tail -1
+          echo "=== worktree .git entries ==="
+          find . -path ./.repo -prune -o -name .git -print 2>/dev/null | head -3
+          echo "dir count: $(find . -path ./.repo -prune -o -name .git -type d -print 2>/dev/null | wc -l)"
+          echo "=== .repo ==="
+          du -sh .repo
+          rm -rf .repo
+          df -h /
+          echo "=== after removing .repo: top-level ==="
+          du -h --max-depth=1 . 2>/dev/null | sort -rh | head -15
