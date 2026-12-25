@@ -15,7 +15,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-22.04
-    timeout-minutes: 350
+    timeout-minutes: 360
     env:
       WORK: ${{ github.workspace }}/work
     steps:
@@ -123,7 +123,8 @@ jobs:
           export SKIP_ABI_CHECKS=true
           source build/envsetup.sh
           breakfast nx591j userdebug
-          mka bacon -j4
+          # 6 jobs on 4 cores: lets long single-threaded link steps overlap
+          mka bacon -j6
           echo "=== disk after build ==="
           df -h /
 
