@@ -97,11 +97,12 @@ jobs:
           cd "$GITHUB_WORKSPACE/los"
           echo "=== disk before trims ==="
           df -h /
-          # The build only uses clang-r383902b1 (r383902b kept as fallback).
-          # Remove the other clang versions and the Mac toolchains (8 GB).
+          # The build uses clang-r383902b1 (r383902b kept as fallback) and
+          # clang-3289846 (for RenderScript). Remove the other clang versions
+          # and the Mac toolchains.
           for d in prebuilts/clang/host/linux-x86/clang-*; do
             case "$(basename "$d")" in
-              clang-r383902b|clang-r383902b1) ;;
+              clang-r383902b|clang-r383902b1|clang-3289846) ;;
               *) rm -rf "$d" ;;
             esac
           done
