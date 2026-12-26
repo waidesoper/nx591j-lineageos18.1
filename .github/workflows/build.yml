@@ -130,12 +130,11 @@ jobs:
           cd "$GITHUB_WORKSPACE/los"
           echo "=== disk before trims ==="
           df -h /
-          # The build uses clang-r383902b1 (r383902b kept as fallback) and
-          # clang-3289846 (for RenderScript). Remove the other clang versions
-          # and the Mac toolchains.
+          # The build uses clang-r383902b1 and clang-3289846 (for RenderScript).
+          # Remove the other clang versions and the Mac toolchains.
           for d in prebuilts/clang/host/linux-x86/clang-*; do
             case "$(basename "$d")" in
-              clang-r383902b|clang-r383902b1|clang-3289846) ;;
+              clang-r383902b1|clang-3289846) ;;
               *) rm -rf "$d" ;;
             esac
           done
@@ -148,7 +147,6 @@ jobs:
           # a phone build does not use.
           rm -rf prebuilts/gcc/darwin-x86 prebuilts/go/darwin-x86 prebuilts/python/darwin-x86 \
                  prebuilts/gdb/darwin-x86 prebuilts/gdb/linux-x86 \
-                 prebuilts/gcc/linux-x86/x86 prebuilts/gcc/linux-x86/host/x86_64-w64-mingw32-4.8 \
                  prebuilts/qemu-kernel prebuilts/fuchsia_sdk \
                  prebuilts/abi-dumps \
                  prebuilts/jdk/jdk8 prebuilts/jdk/jdk9 \
