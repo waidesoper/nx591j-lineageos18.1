@@ -207,7 +207,16 @@ jobs:
           source build/envsetup.sh
           breakfast nx591j userdebug
           # Build for 3 hours, then stop and pass out/ to job 2.
-          timeout -k 30 10800 bash -c 'source build/envsetup.sh >/dev/null 2>&1; lunch nx591j-userdebug >/dev/null 2>&1; mka bacon -j6' || true
+          # Use breakfast here too: "lunch nx591j-userdebug" loads a partial
+          # product config and soong fails with an unknown variable error.
+          set +e
+          timeout -k 30 10800 bash -c 'source build/envsetup.sh >/dev/null 2>&1; breakfast nx591j userdebug >/dev/null 2>&1; mka bacon -j6'
+          rc=$?
+          set -e
+          echo "part 1 build exit code: $rc"
+          # 124 means the 3-hour timer stopped the build as planned.
+          # Any other non-zero code is a real failure.
+          if [ "$rc" != 0 ] && [ "$rc" != 124 ]; then exit "$rc"; fi
           sleep 5
           echo "=== disk after part 1 ==="
           df -h /
@@ -218,7 +227,9 @@ jobs:
           set -o pipefail
           mkdir -p "$GITHUB_WORKSPACE/outparts"
           cd "$GITHUB_WORKSPACE/los"
-          tar -cf - out | split -d -b 4000M - "$GITHUB_WORKSPACE/outparts/out.tar."
+          # Start the numbers at 01 so the first chunk is out.tar.01.
+          # 8 GB per chunk stays below the 10 GB artifact limit.
+          tar -cf - out | split -d --numeric-suffixes=1 -a 2 -b 8000M - "$GITHUB_WORKSPACE/outparts/out.tar."
           ls -lh "$GITHUB_WORKSPACE/outparts"
           N=$(ls "$GITHUB_WORKSPACE/outparts"/out.tar.* | wc -l)
           echo "out chunks: $N"
