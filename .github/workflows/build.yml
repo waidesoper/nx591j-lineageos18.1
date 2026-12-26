@@ -150,7 +150,7 @@ jobs:
                  prebuilts/gdb/darwin-x86 prebuilts/gdb/linux-x86 \
                  prebuilts/gcc/linux-x86/x86 prebuilts/gcc/linux-x86/host/x86_64-w64-mingw32-4.8 \
                  prebuilts/qemu-kernel prebuilts/fuchsia_sdk \
-                 prebuilts/vndk prebuilts/abi-dumps \
+                 prebuilts/abi-dumps \
                  prebuilts/jdk/jdk8 prebuilts/jdk/jdk9 \
                  prebuilts/cmdline-tools prebuilts/devtools prebuilts/checkstyle prebuilts/ktlint \
                  prebuilts/bundletool prebuilts/asuite prebuilts/checkcolor \
