@@ -23,3 +23,9 @@ jobs:
           python3 --version
           java -version 2>&1 | head -2
           apt-cache policy libncurses5 libtinfo5 openjdk-11-jdk-headless 2>&1 | head -20
+      - name: Disk usage after repo cleanup
+        run: |
+          df -h /
+          du -xsh /* 2>/dev/null | sort -rh | head -15
+          du -xsh /usr/* /usr/local/* /usr/share/* /opt/* /var/* /home/runner/* 2>/dev/null | sort -rh | head -45
+          dpkg-query -Wf '${Installed-Size}\t${Package}\n' | sort -rn | head -30
