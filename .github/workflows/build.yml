@@ -12,12 +12,17 @@ concurrency:
   group: nx591j-build
   cancel-in-progress: false
 
+env:
+  WORK: ${{ github.workspace }}/work
+
 jobs:
-  build:
+  # One job cannot run longer than 6 hours on a GitHub-hosted runner.
+  # A full build takes about 6.5 hours, so the build runs in two jobs.
+  # Job 1 builds for 3 hours, then sends the out/ folder to job 2.
+  # Job 2 restores out/ and continues the same build.
+  build-part1:
     runs-on: ubuntu-22.04
     timeout-minutes: 360
-    env:
-      WORK: ${{ github.workspace }}/work
     steps:
       - name: Free disk space
         run: |
@@ -176,7 +181,321 @@ jobs:
           du -sh prebuilts/clang 2>/dev/null || true
           du -xsh prebuilts/* external/* 2>/dev/null | sort -rh | head -20 || true
 
-      - name: Build LineageOS 18.1
+      - name: Set old timestamps on sources
+        run: |
+          cd "$GITHUB_WORKSPACE/los"
+          # Job 2 checks out the same sources again. If every source file has an
+          # old date, the build outputs from job 1 stay up to date in job 2.
+          find . -path ./out -prune -o -exec touch -h -t 202001010000 {} +
+          echo "sources touched"
+
+      - name: Build LineageOS 18.1 (part 1 of 2)
+        run: |
+          cd "$GITHUB_WORKSPACE/los"
+          export LC_ALL=C
+          export WITH_DEXPREOPT=false
+          export SKIP_ABI_CHECKS=true
+          nproc
+          free -h
+          source build/envsetup.sh
+          breakfast nx591j userdebug
+          # Build for 3 hours, then stop and pass out/ to job 2.
+          timeout -k 30 10800 bash -c 'source build/envsetup.sh >/dev/null 2>&1; lunch nx591j-userdebug >/dev/null 2>&1; mka bacon -j6' || true
+          sleep 5
+          echo "=== disk after part 1 ==="
+          df -h /
+          du -sh out 2>/dev/null || true
+
+      - name: Pack out folder
+        run: |
+          set -o pipefail
+          mkdir -p "$GITHUB_WORKSPACE/outparts"
+          cd "$GITHUB_WORKSPACE/los"
+          tar -cf - out | split -d -b 4000M - "$GITHUB_WORKSPACE/outparts/out.tar."
+          ls -lh "$GITHUB_WORKSPACE/outparts"
+          N=$(ls "$GITHUB_WORKSPACE/outparts"/out.tar.* | wc -l)
+          echo "out chunks: $N"
+          if [ "$N" -gt 12 ]; then echo "ERROR: too many chunks ($N)"; exit 1; fi
+          df -h /
+
+      - name: Upload out chunk 01
+        uses: actions/upload-artifact@v4
+        with:
+          name: outpart-01
+          path: outparts/out.tar.01
+          if-no-files-found: ignore
+          compression-level: 0
+          retention-days: 1
+      - name: Upload out chunk 02
+        uses: actions/upload-artifact@v4
+        with:
+          name: outpart-02
+          path: outparts/out.tar.02
+          if-no-files-found: ignore
+          compression-level: 0
+          retention-days: 1
+      - name: Upload out chunk 03
+        uses: actions/upload-artifact@v4
+        with:
+          name: outpart-03
+          path: outparts/out.tar.03
+          if-no-files-found: ignore
+          compression-level: 0
+          retention-days: 1
+      - name: Upload out chunk 04
+        uses: actions/upload-artifact@v4
+        with:
+          name: outpart-04
+          path: outparts/out.tar.04
+          if-no-files-found: ignore
+          compression-level: 0
+          retention-days: 1
+      - name: Upload out chunk 05
+        uses: actions/upload-artifact@v4
+        with:
+          name: outpart-05
+          path: outparts/out.tar.05
+          if-no-files-found: ignore
+          compression-level: 0
+          retention-days: 1
+      - name: Upload out chunk 06
+        uses: actions/upload-artifact@v4
+        with:
+          name: outpart-06
+          path: outparts/out.tar.06
+          if-no-files-found: ignore
+          compression-level: 0
+          retention-days: 1
+      - name: Upload out chunk 07
+        uses: actions/upload-artifact@v4
+        with:
+          name: outpart-07
+          path: outparts/out.tar.07
+          if-no-files-found: ignore
+          compression-level: 0
+          retention-days: 1
+      - name: Upload out chunk 08
+        uses: actions/upload-artifact@v4
+        with:
+          name: outpart-08
+          path: outparts/out.tar.08
+          if-no-files-found: ignore
+          compression-level: 0
+          retention-days: 1
+      - name: Upload out chunk 09
+        uses: actions/upload-artifact@v4
+        with:
+          name: outpart-09
+          path: outparts/out.tar.09
+          if-no-files-found: ignore
+          compression-level: 0
+          retention-days: 1
+      - name: Upload out chunk 10
+        uses: actions/upload-artifact@v4
+        with:
+          name: outpart-10
+          path: outparts/out.tar.10
+          if-no-files-found: ignore
+          compression-level: 0
+          retention-days: 1
+      - name: Upload out chunk 11
+        uses: actions/upload-artifact@v4
+        with:
+          name: outpart-11
+          path: outparts/out.tar.11
+          if-no-files-found: ignore
+          compression-level: 0
+          retention-days: 1
+      - name: Upload out chunk 12
+        uses: actions/upload-artifact@v4
+        with:
+          name: outpart-12
+          path: outparts/out.tar.12
+          if-no-files-found: ignore
+          compression-level: 0
+          retention-days: 1
+
+  build-part2:
+    needs: build-part1
+    runs-on: ubuntu-22.04
+    timeout-minutes: 360
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup \
+            /opt/hostedtoolcache/CodeQL /opt/hostedtoolcache/go /opt/hostedtoolcache/PyPy \
+            /opt/hostedtoolcache/Ruby /opt/hostedtoolcache/Java_* /usr/lib/jvm \
+            /usr/local/share/powershell /usr/share/swift /usr/lib/mono /usr/share/miniconda \
+            /opt/conda /opt/microsoft /usr/share/az_* /opt/az /usr/share/chromium* \
+            /usr/local/share/chromium /usr/share/kotlin /opt/kotlinc /usr/share/man \
+            /usr/share/doc /opt/google /opt/pipx /opt/pipx_bin /opt/actionarchivecache \
+            /opt/runner-cache /usr/lib/firefox /usr/lib/llvm-* /usr/lib/azure-cli* \
+            /usr/local/lib/node_modules /usr/local/share/boost /home/runner/.rustup \
+            /home/runner/.cargo /usr/share/mercurial 2>/dev/null || true
+          # Remove big preinstalled packages that a phone build does not use.
+          APT="sudo env DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=120"
+          PKGS=""
+          for p in microsoft-edge-stable google-chrome-stable firefox azure-cli google-cloud-cli \
+            powershell mono-devel mono-llvm-tools mysql-server-core-8.0 containerd.io \
+            docker-ce docker-ce-cli docker-buildx-plugin docker-compose-plugin kubectl \
+            llvm-13-dev llvm-14-dev llvm-15-dev libllvm13 libllvm14 libllvm15 \
+            libclang-common-13-dev libclang-common-14-dev libclang-common-15-dev \
+            temurin-8-jdk temurin-17-jdk temurin-21-jdk temurin-25-jdk \
+            linux-modules-6.8.0-1077-azure linux-azure-6.8-headers-6.8.0-1077; do
+            if dpkg -s "$p" >/dev/null 2>&1; then PKGS="$PKGS $p"; fi
+          done
+          timeout 300 $APT purge -y $PKGS >/dev/null 2>&1 || true
+          timeout 300 $APT autoremove -y --purge >/dev/null 2>&1 || true
+          sudo apt-get clean
+          df -h /
+
+      - name: Install build dependencies
+        run: |
+          date -u
+          # Lock timeout avoids hanging on the boot-time unattended-upgrades lock.
+          APT="sudo env DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=120 -o Acquire::Retries=1 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20"
+          timeout 120 $APT update -qq
+          timeout 480 $APT \
+            install -y --no-install-recommends \
+            bc bison build-essential ccache curl flex g++-multilib gcc-multilib git git-lfs \
+            gnupg gperf imagemagick lib32readline-dev lib32z1-dev libelf-dev liblz4-tool \
+            libncurses5 libsdl1.2-dev libssl-dev libxml2 libxml2-utils lzop pngcrush rsync \
+            schedtool squashfs-tools xsltproc zip unzip zlib1g-dev python3 python-is-python3 \
+            libtinfo5 lib32ncurses-dev fontconfig fonts-dejavu-core
+          date -u
+          df -h /
+
+      - name: Checkout build recipes
+        uses: actions/checkout@v4
+        with:
+          path: build
+
+      - name: Install repo tool
+        run: |
+          mkdir -p ~/bin
+          curl -sSfL https://storage.googleapis.com/git-repo-downloads/repo -o ~/bin/repo
+          chmod +x ~/bin/repo
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+          git config --global user.name "github-actions"
+          git config --global user.email "actions@github.com"
+          git config --global color.ui false
+
+      - name: Sync LineageOS 18.1 (shallow)
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/los"
+          cd "$GITHUB_WORKSPACE/los"
+          # --git-lfs is needed: LineageOS stores the WebView prebuilt APKs in Git LFS.
+          repo init -u https://github.com/LineageOS/android.git -b lineage-18.1 --depth=1 --git-lfs --no-clone-bundle
+          repo sync -c -j4 --force-sync --no-clone-bundle --no-tags --optimized-fetch --prune
+          # The build fails near the end if a webview.apk is still an LFS pointer.
+          # Check now, and try to pull the real APK if it is.
+          for d in external/chromium-webview/prebuilt/*; do
+            f="$d/webview.apk"
+            [ -f "$f" ] || continue
+            if head -c 64 "$f" | grep -q 'git-lfs.github.com/spec'; then
+              echo "LFS pointer found: $f, pulling real APK"
+              (cd "$d" && git lfs pull --include=webview.apk) || true
+            fi
+            if head -c 64 "$f" | grep -q 'git-lfs.github.com/spec'; then
+              echo "ERROR: $f is still an LFS pointer"; exit 1
+            fi
+            unzip -tqq "$f" >/dev/null || { echo "ERROR: $f is not a valid zip"; exit 1; }
+            ls -l "$f"
+          done
+          echo "=== disk after sync ==="
+          df -h /
+          du -sh .repo 2>/dev/null || true
+
+      - name: Fetch device, kernel and vendor sources
+        run: |
+          set -e
+          SRC=$GITHUB_WORKSPACE/los
+          mkdir -p "$SRC/device/nubia" "$SRC/kernel/nubia" "$SRC/vendor/nubia" "$WORK"
+          cp -a "$GITHUB_WORKSPACE/build/device/nubia/nx591j" "$SRC/device/nubia/"
+          git clone --depth 1 https://github.com/WangPangZi-cn/android_device_nubia_msm8976-common "$SRC/device/nubia/msm8976-common"
+          git clone --depth 1 -b nubia_msm8976_q-dev https://github.com/nubia-development/android_kernel_nubia_msm8976 "$SRC/kernel/nubia/msm8976"
+          git clone --depth 1 https://github.com/WangPangZi-cn/android_vendor_nubia_msm8976-common "$SRC/vendor/nubia/msm8976-common"
+          git clone --depth 1 -b cm-14.1 https://github.com/denis-spitsin/android_vendor_nubia_nx591j "$WORK/vendor-nx591j-old"
+          git clone --depth 1 -b cm-14.1 https://github.com/denis-spitsin/android_vendor_nubia_msm8976-common "$WORK/vendor-common-old"
+          rm -rf "$SRC/device/nubia/msm8976-common/.git" "$SRC/kernel/nubia/msm8976/.git" \
+                 "$SRC/vendor/nubia/msm8976-common/.git" "$WORK/vendor-nx591j-old/.git" \
+                 "$WORK/vendor-common-old/.git"
+          df -h /
+
+      - name: Prepare nx591j tree and vendor blobs
+        run: |
+          python3 "$GITHUB_WORKSPACE/build/scripts/prepare.py" "$GITHUB_WORKSPACE/los" "$WORK"
+          rm -rf "$WORK"
+          # .repo is no longer needed and takes a lot of disk space
+          rm -rf "$GITHUB_WORKSPACE/los/.repo"
+          cd "$GITHUB_WORKSPACE/los"
+          echo "=== disk before trims ==="
+          df -h /
+          # The build uses clang-r383902b1, clang-r383902b (kernel build)
+          # and clang-3289846 (for RenderScript).
+          # Remove the other clang versions and the Mac toolchains.
+          for d in prebuilts/clang/host/linux-x86/clang-*; do
+            case "$(basename "$d")" in
+              clang-r383902b1|clang-r383902b|clang-3289846) ;;
+              *) rm -rf "$d" ;;
+            esac
+          done
+          rm -rf prebuilts/clang/host/darwin-x86
+          # Not used by a phone platform build.
+          # Keep cts and prebuilts/gradle-plugin: Soong needs their modules
+          # (cts_defaults, metalava-gradle-plugin-deps).
+          rm -rf prebuilts/android-emulator prebuilts/remoteexecution-client
+          # Prebuilts for other host systems, other CPU targets, and tools that
+          # a phone build does not use.
+          rm -rf prebuilts/gcc/darwin-x86 prebuilts/go/darwin-x86 prebuilts/python/darwin-x86 \
+                 prebuilts/gdb/darwin-x86 prebuilts/gdb/linux-x86 \
+                 prebuilts/qemu-kernel prebuilts/fuchsia_sdk \
+                 prebuilts/jdk/jdk9 \
+                 prebuilts/devtools prebuilts/checkstyle prebuilts/ktlint \
+                 prebuilts/bundletool prebuilts/asuite prebuilts/checkcolor
+          # Only the jars named in prebuilts/gradle-plugin/Android.bp are used
+          # by metalava-gradle-plugin-deps; the rest is about 3 GB.
+          GP=prebuilts/gradle-plugin
+          rm -rf /tmp/gp_keep && mkdir -p /tmp/gp_keep
+          cp "$GP/Android.bp" /tmp/gp_keep/
+          grep -oE '"[^"]+\.jar"' "$GP/Android.bp" | tr -d '"' | while read -r jar; do
+            mkdir -p "/tmp/gp_keep/$(dirname "$jar")"
+            cp -a "$GP/$jar" "/tmp/gp_keep/$jar"
+          done
+          rm -rf "$GP"
+          mkdir -p "$GP"
+          cp -a /tmp/gp_keep/. "$GP/"
+          rm -rf /tmp/gp_keep
+          echo "gradle-plugin kept files:"
+          find "$GP" -type f | head -20
+          # The build uses only the arm64 WebView prebuilt on this device.
+          rm -rf external/chromium-webview/prebuilt/arm \
+                 external/chromium-webview/prebuilt/x86 \
+                 external/chromium-webview/prebuilt/x86_64
+          echo "=== disk after trims ==="
+          df -h /
+          du -sh prebuilts/clang 2>/dev/null || true
+          du -xsh prebuilts/* external/* 2>/dev/null | sort -rh | head -20 || true
+
+      - name: Download out folder from part 1
+        uses: actions/download-artifact@v4
+        with:
+          pattern: outpart-*
+          merge-multiple: true
+          path: outparts
+
+      - name: Restore out folder and set old timestamps
+        run: |
+          set -e
+          ls -lh "$GITHUB_WORKSPACE/outparts"
+          cat "$GITHUB_WORKSPACE"/outparts/out.tar.* | tar -xf - -C "$GITHUB_WORKSPACE/los"
+          rm -rf "$GITHUB_WORKSPACE/outparts"
+          cd "$GITHUB_WORKSPACE/los"
+          find . -path ./out -prune -o -exec touch -h -t 202001010000 {} +
+          echo "=== disk after restore ==="
+          df -h /
+
+      - name: Build LineageOS 18.1 (part 2 of 2)
         run: |
           cd "$GITHUB_WORKSPACE/los"
           export LC_ALL=C
@@ -184,7 +503,6 @@ jobs:
           export SKIP_ABI_CHECKS=true
           source build/envsetup.sh
           breakfast nx591j userdebug
-          # 6 jobs on 4 cores: lets long single-threaded link steps overlap
           mka bacon -j6
           echo "=== disk after build ==="
           df -h /
