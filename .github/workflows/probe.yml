@@ -13,6 +13,9 @@ jobs:
         run: |
           echo "RUNNER=${{ matrix.runner }}"
           df -h /
+          df -h
+          lsblk
+          (sudo -n true && echo SUDO_OK) || echo NO_SUDO
           free -h
           nproc
           cat /etc/os-release | head -3
