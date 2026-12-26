@@ -66,8 +66,24 @@ jobs:
         run: |
           mkdir -p "$GITHUB_WORKSPACE/los"
           cd "$GITHUB_WORKSPACE/los"
-          repo init -u https://github.com/LineageOS/android.git -b lineage-18.1 --depth=1 --no-clone-bundle
+          # --git-lfs is needed: LineageOS stores the WebView prebuilt APKs in Git LFS.
+          repo init -u https://github.com/LineageOS/android.git -b lineage-18.1 --depth=1 --git-lfs --no-clone-bundle
           repo sync -c -j4 --force-sync --no-clone-bundle --no-tags --optimized-fetch --prune
+          # The build fails near the end if a webview.apk is still an LFS pointer.
+          # Check now, and try to pull the real APK if it is.
+          for d in external/chromium-webview/prebuilt/*; do
+            f="$d/webview.apk"
+            [ -f "$f" ] || continue
+            if head -c 64 "$f" | grep -q 'git-lfs.github.com/spec'; then
+              echo "LFS pointer found: $f, pulling real APK"
+              (cd "$d" && git lfs pull --include=webview.apk) || true
+            fi
+            if head -c 64 "$f" | grep -q 'git-lfs.github.com/spec'; then
+              echo "ERROR: $f is still an LFS pointer"; exit 1
+            fi
+            unzip -tqq "$f" >/dev/null || { echo "ERROR: $f is not a valid zip"; exit 1; }
+            ls -l "$f"
+          done
           echo "=== disk after sync ==="
           df -h /
           du -sh .repo 2>/dev/null || true
