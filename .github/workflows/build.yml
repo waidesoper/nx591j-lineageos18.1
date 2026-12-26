@@ -153,8 +153,7 @@ jobs:
                  prebuilts/abi-dumps \
                  prebuilts/jdk/jdk8 prebuilts/jdk/jdk9 \
                  prebuilts/cmdline-tools prebuilts/devtools prebuilts/checkstyle prebuilts/ktlint \
-                 prebuilts/bundletool prebuilts/asuite prebuilts/checkcolor \
-                 prebuilts/rust
+                 prebuilts/bundletool prebuilts/asuite prebuilts/checkcolor
           # The build uses only the arm64 WebView prebuilt on this device.
           rm -rf external/chromium-webview/prebuilt/arm \
                  external/chromium-webview/prebuilt/x86 \
