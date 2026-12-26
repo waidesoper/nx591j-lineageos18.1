@@ -156,23 +156,16 @@ jobs:
           GP=prebuilts/gradle-plugin
           rm -rf /tmp/gp_keep && mkdir -p /tmp/gp_keep
           cp "$GP/Android.bp" /tmp/gp_keep/
-          for d in \
-            com/android/tools/lint/26.5.0 \
-            com/android/tools/common/26.5.0 \
-            com/android/tools/sdk-common/26.5.0 \
-            com/android/tools/sdklib/26.5.0 \
-            com/android/tools/external/org-jetbrains/uast/26.5.0 \
-            com/android/tools/external/com-intellij/intellij-core/26.5.0 \
-            com/android/tools/external/com-intellij/kotlin-compiler/26.5.0 \
-            com/android/tools/repository/26.5.0 \
-            com/android/tools/build/manifest-merger/26.5.0; do
-            mkdir -p "/tmp/gp_keep/$d"
-            cp -a "$GP/$d/." "/tmp/gp_keep/$d/"
+          grep -oE '"[^"]+\.jar"' "$GP/Android.bp" | tr -d '"' | while read -r jar; do
+            mkdir -p "/tmp/gp_keep/$(dirname "$jar")"
+            cp -a "$GP/$jar" "/tmp/gp_keep/$jar"
           done
           rm -rf "$GP"
           mkdir -p "$GP"
           cp -a /tmp/gp_keep/. "$GP/"
           rm -rf /tmp/gp_keep
+          echo "gradle-plugin kept files:"
+          find "$GP" -type f | head -20
           # The build uses only the arm64 WebView prebuilt on this device.
           rm -rf external/chromium-webview/prebuilt/arm \
                  external/chromium-webview/prebuilt/x86 \
