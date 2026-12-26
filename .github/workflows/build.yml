@@ -58,8 +58,15 @@ jobs:
           date -u
           # Lock timeout avoids hanging on the boot-time unattended-upgrades lock.
           APT="sudo env DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=120 -o Acquire::Retries=1 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20"
-          timeout 120 $APT update -qq
-          timeout 480 $APT \
+          # The package mirror can be slow. Retry the update a few times.
+          for i in 1 2 3; do
+            if timeout 300 $APT update -qq; then break; fi
+            if [ "$i" = 3 ]; then echo "ERROR: apt update failed"; exit 1; fi
+            echo "apt update attempt $i failed, retry in 10 s"
+            sleep 10
+          done
+          date -u
+          timeout 1200 $APT \
             install -y --no-install-recommends \
             bc bison build-essential ccache curl flex g++-multilib gcc-multilib git git-lfs \
             gnupg gperf imagemagick lib32readline-dev lib32z1-dev libelf-dev liblz4-tool \
@@ -354,8 +361,15 @@ jobs:
           date -u
           # Lock timeout avoids hanging on the boot-time unattended-upgrades lock.
           APT="sudo env DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=120 -o Acquire::Retries=1 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20"
-          timeout 120 $APT update -qq
-          timeout 480 $APT \
+          # The package mirror can be slow. Retry the update a few times.
+          for i in 1 2 3; do
+            if timeout 300 $APT update -qq; then break; fi
+            if [ "$i" = 3 ]; then echo "ERROR: apt update failed"; exit 1; fi
+            echo "apt update attempt $i failed, retry in 10 s"
+            sleep 10
+          done
+          date -u
+          timeout 1200 $APT \
             install -y --no-install-recommends \
             bc bison build-essential ccache curl flex g++-multilib gcc-multilib git git-lfs \
             gnupg gperf imagemagick lib32readline-dev lib32z1-dev libelf-dev liblz4-tool \
