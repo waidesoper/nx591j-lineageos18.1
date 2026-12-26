@@ -5,27 +5,39 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [ubuntu-22.04, ubuntu-24.04, ubuntu-latest]
+        runner: [ubuntu-22.04]
     runs-on: ${{ matrix.runner }}
-    continue-on-error: true
     steps:
-      - name: Runner specs
-        run: |
-          echo "RUNNER=${{ matrix.runner }}"
-          df -h /
-          df -h
-          lsblk
-          (sudo -n true && echo SUDO_OK) || echo NO_SUDO
-          free -h
-          nproc
-          cat /etc/os-release | head -3
-          git --version
-          python3 --version
-          java -version 2>&1 | head -2
-          apt-cache policy libncurses5 libtinfo5 openjdk-11-jdk-headless 2>&1 | head -20
-      - name: Disk usage after repo cleanup
+      - name: Disk cleanup test
         run: |
           df -h /
-          du -xsh /* 2>/dev/null | sort -rh | head -15
-          du -xsh /usr/* /usr/local/* /usr/share/* /opt/* /var/* /home/runner/* 2>/dev/null | sort -rh | head -45
-          dpkg-query -Wf '${Installed-Size}\t${Package}\n' | sort -rn | head -30
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup \
+            /opt/hostedtoolcache/CodeQL /opt/hostedtoolcache/go /opt/hostedtoolcache/PyPy \
+            /opt/hostedtoolcache/Ruby /opt/hostedtoolcache/Java_* /usr/lib/jvm \
+            /usr/local/share/powershell /usr/share/swift /usr/lib/mono /usr/share/miniconda \
+            /opt/conda /opt/microsoft /usr/share/az_* /opt/az /usr/share/chromium* \
+            /usr/local/share/chromium /usr/share/kotlin /opt/kotlinc /usr/share/man \
+            /usr/share/doc /opt/google /opt/pipx /opt/pipx_bin /opt/actionarchivecache \
+            /opt/runner-cache /usr/lib/firefox /usr/lib/llvm-* /usr/lib/azure-cli* \
+            /usr/local/lib/node_modules /usr/local/share/boost /home/runner/.rustup \
+            /home/runner/.cargo /usr/share/mercurial 2>/dev/null || true
+          df -h /
+          APT="sudo env DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=120"
+          PKGS=""
+          for p in microsoft-edge-stable google-chrome-stable firefox azure-cli google-cloud-cli \
+            powershell mono-devel mono-llvm-tools mysql-server-core-8.0 containerd.io \
+            docker-ce docker-ce-cli docker-buildx-plugin docker-compose-plugin kubectl \
+            llvm-13-dev llvm-14-dev llvm-15-dev libllvm13 libllvm14 libllvm15 \
+            libclang-common-13-dev libclang-common-14-dev libclang-common-15-dev \
+            temurin-8-jdk temurin-17-jdk temurin-21-jdk temurin-25-jdk \
+            linux-modules-6.8.0-1077-azure linux-azure-6.8-headers-6.8.0-1077; do
+            if dpkg -s "$p" >/dev/null 2>&1; then PKGS="$PKGS $p"; fi
+          done
+          echo "PURGE:$PKGS"
+          timeout 300 $APT purge -y $PKGS || echo PURGE_FAILED
+          timeout 300 $APT autoremove -y --purge || echo AUTOREMOVE_FAILED
+          sudo apt-get clean
+          echo "=== after cleanup ==="
+          df -h /
+          du -xsh /usr /opt /usr/local /usr/share /usr/lib /home /var /etc 2>/dev/null
+          du -xsh /usr/local/* /opt/* /usr/share/* 2>/dev/null | sort -rh | head -20
