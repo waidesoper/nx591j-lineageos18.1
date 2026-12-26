@@ -148,9 +148,31 @@ jobs:
           rm -rf prebuilts/gcc/darwin-x86 prebuilts/go/darwin-x86 prebuilts/python/darwin-x86 \
                  prebuilts/gdb/darwin-x86 prebuilts/gdb/linux-x86 \
                  prebuilts/qemu-kernel prebuilts/fuchsia_sdk \
-                 prebuilts/jdk/jdk8 prebuilts/jdk/jdk9 \
-                 prebuilts/cmdline-tools prebuilts/devtools prebuilts/checkstyle prebuilts/ktlint \
+                 prebuilts/jdk/jdk9 \
+                 prebuilts/devtools prebuilts/checkstyle prebuilts/ktlint \
                  prebuilts/bundletool prebuilts/asuite prebuilts/checkcolor
+          # Only the jars named in prebuilts/gradle-plugin/Android.bp are used
+          # by metalava-gradle-plugin-deps; the rest is about 3 GB.
+          GP=prebuilts/gradle-plugin
+          rm -rf /tmp/gp_keep && mkdir -p /tmp/gp_keep
+          cp "$GP/Android.bp" /tmp/gp_keep/
+          for d in \
+            com/android/tools/lint/26.5.0 \
+            com/android/tools/common/26.5.0 \
+            com/android/tools/sdk-common/26.5.0 \
+            com/android/tools/sdklib/26.5.0 \
+            com/android/tools/external/org-jetbrains/uast/26.5.0 \
+            com/android/tools/external/com-intellij/intellij-core/26.5.0 \
+            com/android/tools/external/com-intellij/kotlin-compiler/26.5.0 \
+            com/android/tools/repository/26.5.0 \
+            com/android/tools/build/manifest-merger/26.5.0; do
+            mkdir -p "/tmp/gp_keep/$d"
+            cp -a "$GP/$d/." "/tmp/gp_keep/$d/"
+          done
+          rm -rf "$GP"
+          mkdir -p "$GP"
+          cp -a /tmp/gp_keep/. "$GP/"
+          rm -rf /tmp/gp_keep
           # The build uses only the arm64 WebView prebuilt on this device.
           rm -rf external/chromium-webview/prebuilt/arm \
                  external/chromium-webview/prebuilt/x86 \
