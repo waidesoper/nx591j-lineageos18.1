@@ -11,6 +11,9 @@ include device/nubia/msm8976-common/BoardConfigCommon.mk
 # Asserts
 TARGET_OTA_ASSERT_DEVICE := nx591j,NX591J
 
+# NFC (Broadcom BCM2079x)
+DEVICE_MANIFEST_FILE += $(DEVICE_PATH)/nfc/manifest.xml
+
 # Bluetooth
 BOARD_BLUETOOTH_BDROID_BUILDCFG_INCLUDE_DIR := $(DEVICE_PATH)/bluetooth
 

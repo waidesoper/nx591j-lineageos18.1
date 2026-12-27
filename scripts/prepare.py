@@ -148,11 +148,17 @@ def main():
     nx_dest = set()
     overwritten = 0
     missing = 0
+    # The BCM2079x NFC HAL is built from source (hardware/broadcom/nfc) and
+    # installs to the same path, so do not copy the old stock blob.
+    skip_dest = {"system/lib64/hw/nfc_nci.bcm2079x.default.so"}
     for rel, canon, orig in nx_entries:
         src_file = os.path.join(nx_vendor, "proprietary", rel)
         if not os.path.isfile(src_file):
             print("MISSING nx591j blob:", rel)
             missing += 1
+            continue
+        if canon in skip_dest:
+            print("SKIP nx591j blob (built from source):", canon)
             continue
         if canon in a11_dest:
             # prefer the nx591j stock blob for this destination
