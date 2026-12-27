@@ -210,6 +210,82 @@ def main():
           % (len(nx_rules), overwritten, missing))
     print("extra common copy rules : %d (%d missing)" % (len(extra_rules), extra_missing))
 
+    # ------------------------------------------- 4. kernel BCM2079x read fix
+    # The Nubia driver reads one raw i2c block of the caller's size and fails
+    # unless the chip returns exactly that many bytes.  The LineageOS HAL reads
+    # up to 280 bytes and expects one packet per read, like the standard
+    # bcm2079x driver: read the 4-byte header, then the payload length.
+    kdrv = os.path.join(los, "kernel/nubia/msm8976/drivers/nubia/nfc/BCM2079X/bcm2079x-i2c.c")
+    if os.path.exists(kdrv):
+        ktext = open(kdrv).read()
+        if "Nubia raw-mode fix" not in ktext:
+            start = ktext.find("static ssize_t bcm2079x_dev_read(")
+            end = ktext.find("static ssize_t bcm2079x_dev_write(")
+            if start < 0 or end < 0 or end <= start:
+                print("WARNING: bcm2079x_dev_read not found; kernel patch skipped")
+            else:
+                new_read = '''static ssize_t bcm2079x_dev_read(struct file *filp, char __user *buf,
+				  size_t count, loff_t *offset)
+{
+	struct bcm2079x_dev_t *bcm2079x_dev = filp->private_data;
+	unsigned char tmp[MAX_BUFFER_SIZE];
+	int total, len, ret;
+
+	total = 0;
+	len = 0;
+
+	if (count > MAX_BUFFER_SIZE)
+		count = MAX_BUFFER_SIZE;
+
+	mutex_lock(&bcm2079x_dev->read_mutex);
+
+	/* Nubia raw-mode fix: read the 4-byte header, then the payload. */
+	ret = i2c_master_recv(bcm2079x_dev->client, tmp,
+			      PACKET_HEADER_SIZE_NCI);
+	if (ret == PACKET_HEADER_SIZE_NCI) {
+		total = ret;
+		switch (tmp[0]) {
+		case PACKET_TYPE_NCI:
+			len = tmp[PACKET_HEADER_SIZE_NCI - 1];
+			break;
+		case PACKET_TYPE_HCIEV:
+			len = tmp[PACKET_HEADER_SIZE_HCI - 1];
+			if (len == 0)
+				total--;
+			else
+				len--;
+			break;
+		default:
+			len = 0;
+			break;
+		}
+		if (len > 0 && (len + total) <= count) {
+			ret = i2c_master_recv(bcm2079x_dev->client,
+					      tmp + total, len);
+			if (ret == len)
+				total += len;
+		}
+	}
+
+	mutex_unlock(&bcm2079x_dev->read_mutex);
+
+	if (total > count || copy_to_user(buf, tmp, total)) {
+		NFC_LOG_ERROR("copy failed, total = %d\\n", total);
+		total = -EFAULT;
+	}
+	NFC_LOG_DEBUG("total:%d count:%zu\\n", total, count);
+	return total;
+}
+
+'''
+                ktext = ktext[:start] + new_read + ktext[end:]
+                open(kdrv, "w").write(ktext)
+                print("patched", kdrv)
+        else:
+            print("kernel bcm2079x read already patched")
+    else:
+        print("WARNING: kernel bcm2079x driver not found; kernel patch skipped")
+
 
 if __name__ == "__main__":
     main()
