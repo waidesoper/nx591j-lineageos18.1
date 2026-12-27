@@ -32,17 +32,56 @@ dispatch). Artifacts: `lineage-18.1-*.zip`, `boot.img`, `recovery.img`,
 
 Runner: `ubuntu-22.04` (4 cores, 16 GB RAM, ~86 GB free disk).
 
-## Flash (when USB data is available)
+## Flash
 
-Prerequisites: unlocked bootloader, TWRP 3.3.1.0, USB data cable.
+Prerequisites: unlocked bootloader, USB data cable, `adb` and `fastboot` with
+udev rules (NixOS: `programs.adb.enable = true;` and add the user to the
+`adbusers` group).
 
-```bash
-adb reboot recovery
-# TWRP: Wipe -> Advanced Wipe: Dalvik, Cache, System, Data, Vendor (if shown)
-adb sideload lineage-18.1-*-nx591j.zip
-```
+Do not use `adb sideload` with the built Lineage recovery. Its adb stays
+`offline`, the phone re-enumerates on USB every few seconds, and sideload fails.
+Flash `boot` and `system` directly with fastboot instead:
 
-or push the zip to `/sdcard` and install it from TWRP.
+1. Put the phone in bootloader mode (Volume Down + Power).
+2. Unlock the bootloader. The unlock does not persist: the bootloader locks
+   again on every boot, so repeat this step each time you enter the bootloader.
+
+   ```bash
+   fastboot oem nubia_unlock NUBIA_NX591J
+   fastboot oem device-info   # check: Nubia device unlocked: true
+   ```
+
+3. Build a raw `system` image from the ROM zip (`system.new.dat.br` +
+   `system.transfer.list`, block size 4096, sparse image). The updater-script
+   only writes `system` and `boot`; there is no `vendor` update.
+4. Flash `boot` and `system`. The max download size is 512 MB, so use
+   `-S 256M` (fastboot sends `system` in sparse chunks):
+
+   ```bash
+   fastboot -S 256M flash boot boot.img
+   fastboot -S 256M flash system system.img
+   ```
+
+5. Wipe `userdata` and `cache`, then format them. A bare `fastboot erase` can
+   leave the partition without a filesystem, and the phone will not finish
+   booting (`/data` falls back to tmpfs). Run `format` (or `erase` then
+   `format`) while the bootloader is still unlocked:
+
+   ```bash
+   fastboot format cache
+   fastboot format userdata
+   ```
+
+6. Reboot:
+
+   ```bash
+   fastboot reboot
+   adb devices   # phone should show as "device" once it boots
+   ```
+
+Verified on the phone with the 20261227 build: Android 11 boots, and `adb`
+works (`ro.build.version.release=11`,
+`ro.lineage.version=18.1-20261227-UNOFFICIAL-nx591j`, device `nx591j`).
 
 ## Status
 
