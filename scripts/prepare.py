@@ -210,19 +210,28 @@ def main():
           % (len(nx_rules), overwritten, missing))
     print("extra common copy rules : %d (%d missing)" % (len(extra_rules), extra_missing))
 
-    # ------------------------------------------- 4. kernel BCM2079x read fix
-    # The Nubia driver reads one raw i2c block of the caller's size and fails
-    # unless the chip returns exactly that many bytes.  The LineageOS HAL reads
-    # up to 280 bytes and expects one packet per read, like the standard
-    # bcm2079x driver: read the 4-byte header, then the payload length.
+    # 4. kernel BCM2079x framing fix
+    patch_bcm2079x_kernel(los)
+
+
+def patch_bcm2079x_kernel(los):
+    # This chip runs in Nubia "raw" mode: it sends raw NCI packets over I2C
+    # (e.g. 0x60 0x00 0x02 ...) with no HCIT type byte, and it does not expect
+    # one on writes.  The LineageOS HAL (hardware/broadcom/nfc, bcm2079x) uses
+    # the standard Broadcom packet framing instead: one read() returns a whole
+    # packet [0x10][3-byte NCI header][payload] for NCI, or a raw HCI event
+    # [0x04][event][len][payload], and writes start with a 0x10 NCI type byte.
+    # So: read reads the header, inserts 0x10 before NCI packets, reads the
+    # payload; write strips the leading 0x10 before sending it to the chip.
     kdrv = os.path.join(los, "kernel/nubia/msm8976/drivers/nubia/nfc/BCM2079X/bcm2079x-i2c.c")
     if os.path.exists(kdrv):
         ktext = open(kdrv).read()
-        if "Nubia raw-mode fix" not in ktext:
+        if "Nubia raw-mode fix v2" not in ktext:
             start = ktext.find("static ssize_t bcm2079x_dev_read(")
             end = ktext.find("static ssize_t bcm2079x_dev_write(")
-            if start < 0 or end < 0 or end <= start:
-                print("WARNING: bcm2079x_dev_read not found; kernel patch skipped")
+            write_send = "\t/* Write data */\n\tret = i2c_master_send(bcm2079x_dev->client, tmp, count);"
+            if start < 0 or end < 0 or end <= start or write_send not in ktext[end:]:
+                print("WARNING: bcm2079x read/write not found; kernel patch skipped")
             else:
                 new_read = '''static ssize_t bcm2079x_dev_read(struct file *filp, char __user *buf,
 				  size_t count, loff_t *offset)
@@ -239,25 +248,23 @@ def main():
 
 	mutex_lock(&bcm2079x_dev->read_mutex);
 
-	/* Nubia raw-mode fix: read the 4-byte header, then the payload. */
-	ret = i2c_master_recv(bcm2079x_dev->client, tmp,
-			      PACKET_HEADER_SIZE_NCI);
-	if (ret == PACKET_HEADER_SIZE_NCI) {
-		total = ret;
-		switch (tmp[0]) {
-		case PACKET_TYPE_NCI:
-			len = tmp[PACKET_HEADER_SIZE_NCI - 1];
-			break;
-		case PACKET_TYPE_HCIEV:
-			len = tmp[PACKET_HEADER_SIZE_HCI - 1];
-			if (len == 0)
-				total--;
-			else
-				len--;
-			break;
-		default:
-			len = 0;
-			break;
+	/* Nubia raw-mode fix v2: read the 3-byte header, add the 0x10 type
+	 * byte for NCI packets, then read the payload length bytes.
+	 */
+	ret = i2c_master_recv(bcm2079x_dev->client, tmp, 3);
+	if (ret == 3) {
+		if (tmp[0] == PACKET_TYPE_HCIEV) {
+			/* Raw HCI event: [0x04][event][len] + payload */
+			len = tmp[2];
+			total = 3;
+		} else {
+			/* Raw NCI: 3-byte NCI header; add the 0x10 type byte */
+			len = tmp[2];
+			tmp[3] = tmp[2];
+			tmp[2] = tmp[1];
+			tmp[1] = tmp[0];
+			tmp[0] = PACKET_TYPE_NCI;
+			total = 4;
 		}
 		if (len > 0 && (len + total) <= count) {
 			ret = i2c_master_recv(bcm2079x_dev->client,
@@ -278,11 +285,21 @@ def main():
 }
 
 '''
+                new_write = ('''	/* Nubia raw-mode fix v2: the HAL writes a leading 0x10 NCI type
+	 * byte; the raw-mode chip does not expect it on I2C.  Strip it.
+	 */
+	if (count > 0 && tmp[0] == PACKET_TYPE_NCI) {
+		memmove(tmp, tmp + 1, count - 1);
+		count--;
+	}
+
+''' + write_send)
                 ktext = ktext[:start] + new_read + ktext[end:]
+                ktext = ktext.replace(write_send, new_write, 1)
                 open(kdrv, "w").write(ktext)
                 print("patched", kdrv)
         else:
-            print("kernel bcm2079x read already patched")
+            print("kernel bcm2079x framing already patched")
     else:
         print("WARNING: kernel bcm2079x driver not found; kernel patch skipped")
 
