@@ -206,17 +206,44 @@ jobs:
           free -h
           source build/envsetup.sh
           breakfast nx591j userdebug
-          # Build for 3 hours, then stop and pass out/ to job 2.
+          # Build for at most 3 hours, then stop and pass out/ to job 2.
           # Use breakfast here too: "lunch nx591j-userdebug" loads a partial
           # product config and soong fails with an unknown variable error.
+          # Also stop early if the disk gets low, so out/ and the packed
+          # chunks always fit on the 146 GB runner disk.
           set +e
-          timeout -k 30 10800 bash -c 'source build/envsetup.sh >/dev/null 2>&1; breakfast nx591j userdebug >/dev/null 2>&1; mka bacon -j6'
+          setsid bash -c 'source build/envsetup.sh >/dev/null 2>&1; breakfast nx591j userdebug >/dev/null 2>&1; mka bacon -j6' &
+          BPID=$!
+          ( while kill -0 "$BPID" 2>/dev/null; do
+              sleep 30
+              av=$(df --output=avail -B1M / | tail -1 | tr -dc '0-9')
+              if [ -n "$av" ] && [ "$av" -lt 45000 ]; then
+                echo "LOW DISK: $av MB free, stop part 1 build for job 2"
+                kill -TERM -- -"$BPID" 2>/dev/null
+                sleep 20
+                kill -KILL -- -"$BPID" 2>/dev/null
+                break
+              fi
+            done ) &
+          WPID=$!
+          ( sleep 10800
+            kill -TERM -- -"$BPID" 2>/dev/null
+            sleep 20
+            kill -KILL -- -"$BPID" 2>/dev/null ) >/dev/null 2>&1 &
+          TPID=$!
+          wait "$BPID"
           rc=$?
+          pkill -P "$TPID" 2>/dev/null || true
+          kill "$WPID" "$TPID" 2>/dev/null || true
+          wait 2>/dev/null
           set -e
           echo "part 1 build exit code: $rc"
-          # 124 means the 3-hour timer stopped the build as planned.
-          # Any other non-zero code is a real failure.
-          if [ "$rc" != 0 ] && [ "$rc" != 124 ]; then exit "$rc"; fi
+          # 0: build done. 143/137/124: the timer or the disk guard stopped it
+          # as planned. Any other non-zero code is a real failure.
+          case "$rc" in
+            0|124|137|143) ;;
+            *) exit "$rc" ;;
+          esac
           sleep 5
           echo "=== disk after part 1 ==="
           df -h /
@@ -228,8 +255,9 @@ jobs:
           mkdir -p "$GITHUB_WORKSPACE/outparts"
           cd "$GITHUB_WORKSPACE/los"
           # Start the numbers at 01 so the first chunk is out.tar.01.
+          # gzip -1 keeps the chunks small and fast to extract.
           # 8 GB per chunk stays below the 10 GB artifact limit.
-          tar -cf - out | split -d --numeric-suffixes=1 -a 2 -b 8000M - "$GITHUB_WORKSPACE/outparts/out.tar."
+          tar -cf - out | gzip -1 | split -d --numeric-suffixes=1 -a 2 -b 8000M - "$GITHUB_WORKSPACE/outparts/out.tar."
           ls -lh "$GITHUB_WORKSPACE/outparts"
           N=$(ls "$GITHUB_WORKSPACE/outparts"/out.tar.* | wc -l)
           echo "out chunks: $N"
@@ -513,7 +541,7 @@ jobs:
         run: |
           set -e
           ls -lh "$GITHUB_WORKSPACE/outparts"
-          cat "$GITHUB_WORKSPACE"/outparts/out.tar.* | tar -xf - -C "$GITHUB_WORKSPACE/los"
+          cat "$GITHUB_WORKSPACE"/outparts/out.tar.* | gzip -dc | tar -xf - -C "$GITHUB_WORKSPACE/los"
           rm -rf "$GITHUB_WORKSPACE/outparts"
           cd "$GITHUB_WORKSPACE/los"
           find . -path ./out -prune -o -exec touch -h -t 202001010000 {} +
